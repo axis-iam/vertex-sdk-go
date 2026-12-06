@@ -405,3 +405,18 @@ The headless account-security guide also covers authenticated identifier-managem
 and the nullable, adapter-returned LINK target presentation; neither triggers browser orchestration.
 
 The account-security guide includes the typed live recovery-code remainder read (not generation-time count).
+## Application resource machine JWTs
+
+Create an `APPLICATION_RESOURCE` M2M client inside its target Application and grant existing Permission keys
+independently of user roles. From trusted server code call
+`NewClientCredentialsTokenClient(issuer, clientID, secret, []string{"orders:read"})`, then
+`RequestToken(ctx)`. Send only the resulting `AccessToken` as Bearer to the intended resource; never log it.
+Scopes must be explicit, nonempty, exact and currently granted. There is no refresh token or target override.
+
+Configure `SDKConfig` with trusted `Issuer`, `Endpoint`, resource `Audience`, and `AllowMachineTokens: true`.
+The default rejects machine tokens. ES256 machine JWTs require exact machine claims and a 300 second lifetime,
+with 30 seconds of clock skew. `authz.MachineFromContext` is separate from user context; `MustUser` rejects machines.
+Protect resource handlers with `middleware.RequireMachineScope("orders:read")` and user routes with
+`middleware.RequireUser()`. Existing chi/gin/echo adapters expose the corresponding guards. Machine authorization
+uses verified exact scopes without user-role resolution. Missing/invalid tokens return 401, missing scope/user-only
+access returns 403, and unavailable trusted keys return 503. Opaque tokens remain unsupported.

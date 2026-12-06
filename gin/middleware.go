@@ -8,7 +8,28 @@ import (
 
 	iam "github.com/axis-iam/vertex-sdk-go"
 	"github.com/axis-iam/vertex-sdk-go/authz"
+	"github.com/axis-iam/vertex-sdk-go/middleware"
 )
+
+func machineGuard(inner func(http.Handler) http.Handler) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		proceeded := false
+		inner(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			proceeded = true
+			ctx.Request = request
+			ctx.Next()
+		})).ServeHTTP(ctx.Writer, ctx.Request)
+		if !proceeded {
+			ctx.Abort()
+		}
+	}
+}
+
+func RequireMachineScope(scope string) gin.HandlerFunc {
+	return machineGuard(middleware.RequireMachineScope(scope))
+}
+
+func RequireUser() gin.HandlerFunc { return machineGuard(middleware.RequireUser()) }
 
 // Authenticate validates the bearer token, resolves permissions, and stashes
 // the *authz.User in the gin context chain.
@@ -31,6 +52,10 @@ func Authenticate(sdk *iam.SDK, opts ...iam.AuthOption) gin.HandlerFunc {
 // RequirePerm rejects the request with 403 if the caller lacks perm.
 func RequirePerm(perm authz.PermissionKey) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if authz.MachineFromContext(c.Request.Context()) != nil {
+			c.AbortWithStatusJSON(http.StatusForbidden, errPayload("USER_REQUIRED", "User identity required"))
+			return
+		}
 		u := authz.FromContext(c.Request.Context())
 		if u == nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, errPayload("UNAUTHORIZED", "not authenticated"))

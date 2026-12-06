@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -22,6 +23,105 @@ type Client struct {
 	cfg  *SDKConfig
 	http *http.Client
 }
+
+type ClientCredentialsTokenClient struct {
+	endpoint     string
+	clientID     string
+	clientSecret string
+	scopes       []string
+	http         *http.Client
+}
+
+type MachineAccessToken struct {
+	AccessToken string
+	ExpiresAt   time.Time
+	Scopes      []string
+}
+
+func (token MachineAccessToken) String() string   { return "MachineAccessToken[redacted]" }
+func (token MachineAccessToken) GoString() string { return token.String() }
+func (client *ClientCredentialsTokenClient) String() string {
+	return "ClientCredentialsTokenClient[redacted]"
+}
+func (client *ClientCredentialsTokenClient) GoString() string { return client.String() }
+
+func NewClientCredentialsTokenClient(issuer, clientID, clientSecret string, scopes []string) (*ClientCredentialsTokenClient, error) {
+	parsed, err := url.Parse(issuer)
+	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" ||
+		(parsed.Scheme != "https" && !(parsed.Scheme == "http" && (parsed.Hostname() == "localhost" || parsed.Hostname() == "127.0.0.1" || parsed.Hostname() == "::1"))) {
+		return nil, errors.New("iam: valid trusted issuer URL is required")
+	}
+	if strings.TrimSpace(clientID) == "" || strings.Contains(clientID, ":") || strings.TrimSpace(clientSecret) == "" || len(scopes) == 0 {
+		return nil, errors.New("iam: machine client credentials and explicit scopes are required")
+	}
+	seen := make(map[string]bool, len(scopes))
+	for _, scope := range scopes {
+		if !exactBusinessScope.MatchString(scope) || seen[scope] {
+			return nil, errors.New("iam: nonempty distinct exact scopes are required")
+		}
+		seen[scope] = true
+	}
+	selected := append([]string(nil), scopes...)
+	sort.Strings(selected)
+	return &ClientCredentialsTokenClient{endpoint: strings.TrimRight(issuer, "/") + "/oauth2/token", clientID: clientID,
+		clientSecret: clientSecret, scopes: selected, http: &http.Client{Timeout: 5 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+}
+
+var exactBusinessScope = regexp.MustCompile(`^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$`)
+
+func (client *ClientCredentialsTokenClient) RequestToken(ctx context.Context) (*MachineAccessToken, error) {
+	requestedAt := time.Now()
+	form := url.Values{"grant_type": {"client_credentials"}, "scope": {strings.Join(client.scopes, " ")}}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, client.endpoint, strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.SetBasicAuth(client.clientID, client.clientSecret)
+	response, err := client.http.Do(request)
+	if err != nil {
+		return nil, &MachineTokenError{Status: 503}
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		status := 401
+		if response.StatusCode >= 500 {
+			status = 503
+		}
+		return nil, &MachineTokenError{Status: status}
+	}
+	payload, err := io.ReadAll(io.LimitReader(response.Body, 65537))
+	if err != nil || len(payload) > 65536 {
+		return nil, &MachineTokenError{Status: 503}
+	}
+	var wire struct {
+		AccessToken string `json:"access_token"`
+		TokenType   string `json:"token_type"`
+		ExpiresIn   int    `json:"expires_in"`
+		Scope       string `json:"scope"`
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		return nil, &MachineTokenError{Status: 503}
+	}
+	_, hasRefresh := fields["refresh_token"]
+	_, hasID := fields["id_token"]
+	if err := json.Unmarshal(payload, &wire); err != nil || strings.TrimSpace(wire.AccessToken) == "" || !strings.EqualFold(wire.TokenType, "Bearer") ||
+		wire.ExpiresIn <= 0 || wire.ExpiresIn > 300 || hasRefresh || hasID {
+		return nil, &MachineTokenError{Status: 503}
+	}
+	granted := strings.Split(wire.Scope, " ")
+	sort.Strings(granted)
+	if strings.Join(granted, " ") != strings.Join(client.scopes, " ") {
+		return nil, &MachineTokenError{Status: 503}
+	}
+	return &MachineAccessToken{AccessToken: wire.AccessToken, ExpiresAt: requestedAt.Add(time.Duration(wire.ExpiresIn) * time.Second), Scopes: granted}, nil
+}
+
+type MachineTokenError struct{ Status int }
+
+func (failure *MachineTokenError) Error() string { return "iam: machine token request failed" }
 
 // NewClient constructs a Client from cfg. cfg.Validate() is called; callers
 // should normally use New (in sdk.go) which also builds the verifier, resolver

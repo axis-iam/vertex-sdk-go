@@ -50,6 +50,12 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 				}
 				return
 			}
+			if claims.IsMachine() {
+				principal := &authz.MachinePrincipal{Subject: claims.Subject, ApplicationID: claims.AppID,
+					ClientID: claims.ClientID, Scopes: claims.Scopes}
+				next.ServeHTTP(w, r.WithContext(authz.WithMachine(r.Context(), principal)))
+				return
+			}
 			clientID := cfg.ClientID
 			if clientID == "" && claims.AppID != "" {
 				clientID = claims.AppID

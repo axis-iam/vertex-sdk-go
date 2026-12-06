@@ -66,9 +66,10 @@ func buildSDK(cfg *SDKConfig, client *Client) (*SDK, error) {
 		return nil, err
 	}
 	verifier, err := iamjwt.NewVerifier(iamjwt.VerifierOptions{
-		JWKS:     jwks,
-		Issuer:   cfg.Issuer,
-		Audience: cfg.Audience,
+		JWKS:               jwks,
+		Issuer:             cfg.Issuer,
+		Audience:           cfg.Audience,
+		AllowMachineTokens: cfg.AllowMachineTokens,
 	})
 	if err != nil {
 		return nil, err
@@ -109,6 +110,9 @@ func FromContext(ctx context.Context) *authz.User { return authz.FromContext(ctx
 
 // MustUser returns the authenticated IAM user or authz.ErrUnauthenticated.
 func MustUser(ctx context.Context) (*authz.User, error) {
+	if authz.MachineFromContext(ctx) != nil {
+		return nil, authz.ErrForbidden
+	}
 	u := authz.FromContext(ctx)
 	if u == nil {
 		return nil, authz.ErrUnauthenticated

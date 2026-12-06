@@ -39,7 +39,8 @@ type SDKConfig struct {
 	// Required by New; never inferred from ClientID. Optional for HTTP-only NewClient.
 	Audience string
 	// Issuer expected in JWTs. Defaults to Endpoint.
-	Issuer string
+	Issuer             string
+	AllowMachineTokens bool
 
 	// JWKSRefresh is the interval at which the JWKS is refreshed. Default 1h.
 	JWKSRefresh time.Duration

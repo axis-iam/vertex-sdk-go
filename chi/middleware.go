@@ -24,6 +24,14 @@ func RequirePerm(perm authz.PermissionKey, opts ...middleware.Option) func(http.
 	return middleware.RequirePerm(perm, opts...)
 }
 
+func RequireMachineScope(scope string, opts ...middleware.Option) func(http.Handler) http.Handler {
+	return middleware.RequireMachineScope(scope, opts...)
+}
+
+func RequireUser(opts ...middleware.Option) func(http.Handler) http.Handler {
+	return middleware.RequireUser(opts...)
+}
+
 // RequireAnyPerm is an alias for middleware.RequireAnyPerm.
 func RequireAnyPerm(perms []authz.PermissionKey, opts ...middleware.Option) func(http.Handler) http.Handler {
 	return middleware.RequireAnyPerm(perms, opts...)

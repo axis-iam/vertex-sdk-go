@@ -1,0 +1,1 @@
+{"version":1,"algorithm":"ES256","lifetimeSeconds":300,"clockSkewSeconds":30,"scope":"orders:read","deniedScope":"orders:write","requestTargetOverride":false}

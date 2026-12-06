@@ -59,6 +59,7 @@ var userCtxKey ctxKey
 
 // WithUser returns a new context carrying u.
 func WithUser(ctx context.Context, u *User) context.Context {
+	ctx = context.WithValue(ctx, machineContextKey{}, (*MachinePrincipal)(nil))
 	return context.WithValue(ctx, userCtxKey, u)
 }
 
@@ -73,6 +74,9 @@ func FromContext(ctx context.Context) *User {
 
 // MustPermission returns an error if the current context does not satisfy perm.
 func MustPermission(ctx context.Context, perm PermissionKey) error {
+	if MachineFromContext(ctx) != nil {
+		return ErrForbidden
+	}
 	u := FromContext(ctx)
 	if u == nil {
 		return ErrUnauthenticated

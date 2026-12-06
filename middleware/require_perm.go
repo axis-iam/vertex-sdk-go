@@ -12,6 +12,9 @@ func RequirePerm(perm authz.PermissionKey, opts ...Option) func(http.Handler) ht
 	o := applyOptions(opts)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if rejectMachine(w, r, o) {
+				return
+			}
 			u := authz.FromContext(r.Context())
 			if u == nil {
 				o.responder(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
@@ -31,6 +34,9 @@ func RequireAnyPerm(perms []authz.PermissionKey, opts ...Option) func(http.Handl
 	o := applyOptions(opts)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if rejectMachine(w, r, o) {
+				return
+			}
 			u := authz.FromContext(r.Context())
 			if u == nil {
 				o.responder(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
@@ -50,6 +56,9 @@ func RequireAllPerms(perms []authz.PermissionKey, opts ...Option) func(http.Hand
 	o := applyOptions(opts)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if rejectMachine(w, r, o) {
+				return
+			}
 			u := authz.FromContext(r.Context())
 			if u == nil {
 				o.responder(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
@@ -69,6 +78,9 @@ func RequireStepUp(acr string, opts ...Option) func(http.Handler) http.Handler {
 	o := applyOptions(opts)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if rejectMachine(w, r, o) {
+				return
+			}
 			u := authz.FromContext(r.Context())
 			if u == nil {
 				o.responder(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
@@ -89,6 +101,9 @@ func RequireNoImpersonation(opts ...Option) func(http.Handler) http.Handler {
 	o := applyOptions(opts)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if rejectMachine(w, r, o) {
+				return
+			}
 			u := authz.FromContext(r.Context())
 			if u == nil {
 				o.responder(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
@@ -108,6 +123,14 @@ type Option func(*options)
 
 type options struct {
 	responder ErrorResponder
+}
+
+func rejectMachine(writer http.ResponseWriter, request *http.Request, settings options) bool {
+	if authz.MachineFromContext(request.Context()) == nil {
+		return false
+	}
+	settings.responder(writer, request, http.StatusForbidden, "USER_REQUIRED", "User identity required")
+	return true
 }
 
 // WithResponder lets callers substitute their own ErrorResponder.
