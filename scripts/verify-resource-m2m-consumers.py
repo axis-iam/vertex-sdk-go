@@ -15,7 +15,9 @@ MODULE = "github.com/axis-iam/vertex-sdk-go"
 ENV = dict(os.environ, GOWORK="off", GOMAXPROCS="2", GOFLAGS="-p=2")
 ENV.update({key: "http://127.0.0.1:7897" for key in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")})
 ENV.update(NO_PROXY="localhost,127.0.0.1,::1", no_proxy="localhost,127.0.0.1,::1")
-ENV["RESOURCE_M2M_FIXTURE"] = str(Path(ENV.get("RESOURCE_M2M_FIXTURE", ROOT / "../../axis-iam/build/resource-m2m/private/fixture.json")).resolve())
+if "RESOURCE_M2M_FIXTURE" not in ENV:
+    raise ValueError("Explicit task-owned RESOURCE_M2M_FIXTURE is required")
+ENV["RESOURCE_M2M_FIXTURE"] = str(Path(ENV["RESOURCE_M2M_FIXTURE"]).resolve())
 
 
 def run(args, cwd=ROOT):
@@ -74,7 +76,7 @@ def main():
         code_unchanged = code_unchanged and previous_contents.get(name) == executable_contents(archive)
     if not code_unchanged:
         run(["go", "test", "./", "./jwt", "./authz", "./middleware",
-             "-run=^(TestResourceM2mTokenTransport|TestResourceM2mClaims|TestResourceM2mContextAndScope|TestVerify_Valid|TestVerify_BadIssuer|TestNewVerifier_RequiresAudience|TestContextRoundTrip|TestUserHelpers|TestMustPermission|TestHasPermission|TestAuth_MissingHeader|TestAuth_BadToken|TestAuth_Valid|TestRequirePerm)$", "-count=1"])
+             "-run=^(TestOpaqueStrictState|TestResourceM2mTokenTransport|TestResourceM2mClaims|TestResourceM2mContextAndScope|TestVerify_Valid|TestVerify_BadIssuer|TestNewVerifier_RequiresAudience|TestContextRoundTrip|TestUserHelpers|TestMustPermission|TestHasPermission|TestAuth_MissingHeader|TestAuth_BadToken|TestAuth_Valid|TestRequirePerm)$", "-count=1"])
     consumer = WORK / "consumer"
     if consumer.exists():
         shutil.rmtree(consumer)
@@ -99,8 +101,7 @@ def main():
             assert Path(value["Dir"]).is_relative_to(module_cache)
             dependencies.append({key: value[key] for key in ("Path", "Version", "Dir")})
     assert len(dependencies) == 4
-    if not code_unchanged:
-        run(["go", "run", "."], consumer)
+    run(["go", "run", "."], consumer)
     paths = subprocess.check_output(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=ROOT).split(b"\0")
     source = hashlib.sha256()
     for path in sorted(filter(None, paths)):

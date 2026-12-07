@@ -3,6 +3,8 @@ package iamjwt
 import (
 	"context"
 	"errors"
+	"net"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -19,16 +21,21 @@ type Verifier struct {
 	allowedAlgorithms []jose.SignatureAlgorithm
 	leeway            time.Duration
 	allowMachines     bool
+	introspection     *IntrospectionOptions
+	introspectionHTTP *http.Client
+	acceptedFormats   map[string]bool
 }
 
 // VerifierOptions configures a Verifier.
 type VerifierOptions struct {
-	JWKS               *JWKSProvider
-	Issuer             string
-	Audience           string // Application.resourceAudience; required, never inferred from client ID.
-	SignatureAlgs      []jose.SignatureAlgorithm
-	ClockSkewLeeway    time.Duration
-	AllowMachineTokens bool
+	JWKS                 *JWKSProvider
+	Issuer               string
+	Audience             string // Application.resourceAudience; required, never inferred from client ID.
+	SignatureAlgs        []jose.SignatureAlgorithm
+	ClockSkewLeeway      time.Duration
+	AllowMachineTokens   bool
+	AcceptedTokenFormats []string
+	Introspection        *IntrospectionOptions
 }
 
 // NewVerifier constructs a Verifier. JWKS, Issuer, and Audience are required.
@@ -45,6 +52,28 @@ func NewVerifier(opts VerifierOptions) (*Verifier, error) {
 	if len(opts.SignatureAlgs) == 0 {
 		opts.SignatureAlgs = []jose.SignatureAlgorithm{jose.RS256, jose.ES256}
 	}
+	formats := map[string]bool{}
+	if len(opts.AcceptedTokenFormats) == 0 {
+		opts.AcceptedTokenFormats = []string{"JWT"}
+	}
+	for _, format := range opts.AcceptedTokenFormats {
+		if format != "JWT" && format != "OPAQUE" {
+			return nil, errors.New("iamjwt: unsupported accepted token format")
+		}
+		formats[format] = true
+	}
+	if formats["OPAQUE"] {
+		if err := validateIntrospection(opts.Introspection); err != nil {
+			return nil, err
+		}
+	}
+	var introspection *IntrospectionOptions
+	if opts.Introspection != nil {
+		copied := *opts.Introspection
+		introspection = &copied
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = (&net.Dialer{Timeout: time.Second, KeepAlive: 30 * time.Second}).DialContext
 	if opts.ClockSkewLeeway <= 0 {
 		opts.ClockSkewLeeway = 30 * time.Second
 	}
@@ -55,11 +84,23 @@ func NewVerifier(opts VerifierOptions) (*Verifier, error) {
 		allowedAlgorithms: opts.SignatureAlgs,
 		leeway:            opts.ClockSkewLeeway,
 		allowMachines:     opts.AllowMachineTokens,
+		introspection:     introspection,
+		acceptedFormats:   formats,
+		introspectionHTTP: &http.Client{Transport: transport, Timeout: 2 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }},
 	}, nil
 }
 
 // Verify parses and validates a JWT, returning the union claims struct.
 func (v *Verifier) Verify(ctx context.Context, token string) (*Claims, error) {
+	if strings.HasPrefix(token, "av_at_") {
+		if !opaqueRepresentation.MatchString(token) || !v.acceptedFormats["OPAQUE"] {
+			return nil, verificationError(ErrInvalidToken, nil)
+		}
+		return v.introspect(ctx, token)
+	}
+	if !v.acceptedFormats["JWT"] {
+		return nil, verificationError(ErrInvalidToken, nil)
+	}
 	parsed, err := jwt.ParseSigned(token, v.allowedAlgorithms)
 	if err != nil {
 		return nil, verificationError(ErrInvalidToken, err)
@@ -104,6 +145,7 @@ func (v *Verifier) Verify(ctx context.Context, token string) (*Claims, error) {
 }
 
 var exactMachineScope = regexp.MustCompile(`^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$`)
+var opaqueRepresentation = regexp.MustCompile(`^av_at_v1_[A-Za-z0-9_-]{43}$`)
 var machineApplicationID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 func (c *Claims) IsMachine() bool {

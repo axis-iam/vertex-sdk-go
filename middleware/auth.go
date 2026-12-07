@@ -43,7 +43,7 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 			}
 			claims, err := cfg.Verifier.Verify(r.Context(), token)
 			if err != nil {
-				if errors.Is(err, iamjwt.ErrJWKSFetch) || errors.Is(err, iamjwt.ErrJWKSParse) {
+				if errors.Is(err, iamjwt.ErrJWKSFetch) || errors.Is(err, iamjwt.ErrJWKSParse) || errors.Is(err, iamjwt.ErrAuthenticationDependency) {
 					cfg.Responder(w, r, http.StatusServiceUnavailable, "AUTH_DEPENDENCY_UNAVAILABLE", "authentication service unavailable")
 				} else {
 					cfg.Responder(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "invalid bearer token")

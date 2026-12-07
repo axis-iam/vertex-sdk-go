@@ -8,6 +8,7 @@ import (
 // Verification error categories can be inspected with errors.Is.
 var (
 	ErrInvalidToken = errors.New("iamjwt: invalid token")
+	ErrAuthenticationDependency = errors.New("iamjwt: authentication dependency unavailable")
 	ErrUnknownKey   = errors.New("iamjwt: unknown signing key")
 	ErrJWKSFetch    = errors.New("iamjwt: JWKS fetch failed")
 	ErrJWKSParse    = errors.New("iamjwt: JWKS parse failed")

@@ -2,6 +2,7 @@ package iam
 
 import (
 	"errors"
+	iamjwt "github.com/axis-iam/vertex-sdk-go/jwt"
 	"time"
 )
 
@@ -39,8 +40,10 @@ type SDKConfig struct {
 	// Required by New; never inferred from ClientID. Optional for HTTP-only NewClient.
 	Audience string
 	// Issuer expected in JWTs. Defaults to Endpoint.
-	Issuer             string
-	AllowMachineTokens bool
+	Issuer               string
+	AllowMachineTokens   bool
+	AcceptedTokenFormats []string
+	Introspection        *iamjwt.IntrospectionOptions
 
 	// JWKSRefresh is the interval at which the JWKS is refreshed. Default 1h.
 	JWKSRefresh time.Duration

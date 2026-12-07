@@ -66,10 +66,12 @@ func buildSDK(cfg *SDKConfig, client *Client) (*SDK, error) {
 		return nil, err
 	}
 	verifier, err := iamjwt.NewVerifier(iamjwt.VerifierOptions{
-		JWKS:               jwks,
-		Issuer:             cfg.Issuer,
-		Audience:           cfg.Audience,
-		AllowMachineTokens: cfg.AllowMachineTokens,
+		JWKS:                 jwks,
+		Issuer:               cfg.Issuer,
+		Audience:             cfg.Audience,
+		AllowMachineTokens:   cfg.AllowMachineTokens,
+		AcceptedTokenFormats: cfg.AcceptedTokenFormats,
+		Introspection:        cfg.Introspection,
 	})
 	if err != nil {
 		return nil, err

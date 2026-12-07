@@ -6,8 +6,10 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +17,63 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	josejwt "github.com/go-jose/go-jose/v4/jwt"
 )
+
+func TestOpaqueStrictState(t *testing.T) {
+	status := 200
+	response := map[string]any{"active": false}
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		calls++
+		client, secret, ok := request.BasicAuth()
+		if request.URL.Path != "/oauth2/introspect" || !ok || client != "resource" || secret != "fixture-only" || request.Header.Get("Cache-Control") != "no-store" {
+			t.Error("invalid introspection transport")
+		}
+		writer.WriteHeader(status)
+		_ = json.NewEncoder(writer).Encode(response)
+	}))
+	defer server.Close()
+	provider, err := iamjwt.NewJWKSProvider(iamjwt.JWKSOptions{URL: server.URL + "/oauth2/jwks"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifier, err := iamjwt.NewVerifier(iamjwt.VerifierOptions{JWKS: provider, Issuer: server.URL, Audience: "api://orders", AllowMachineTokens: true,
+		AcceptedTokenFormats: []string{"JWT", "OPAQUE"}, Introspection: &iamjwt.IntrospectionOptions{Endpoint: server.URL + "/oauth2/introspect", ClientID: "resource", ClientSecret: "fixture-only"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	active := map[string]any{"active": true, "iss": server.URL, "aud": []string{"api://orders"}, "sub": "client:service-a",
+		"app_id": "019a9fff-1234-7000-8000-000000000001", "client_id": "service-a", "azp": "service-a", "token_use": "machine", "grant_type": "client_credentials",
+		"jti": "opaque-id", "iat": now, "exp": now + 300, "scope": "orders:read", "scp": []string{"orders:read"}}
+	token := "av_at_v1_" + strings.Repeat("a", 43)
+	response = active
+	if claims, err := verifier.Verify(context.Background(), token); err != nil || !claims.IsMachine() {
+		t.Fatal("active opaque rejected")
+	}
+	response = map[string]any{"active": false}
+	if _, err := verifier.Verify(context.Background(), token); !errors.Is(err, iamjwt.ErrInvalidToken) {
+		t.Fatal("inactive opaque accepted")
+	}
+	status = 503
+	if _, err := verifier.Verify(context.Background(), token); !errors.Is(err, iamjwt.ErrAuthenticationDependency) {
+		t.Fatal("dependency error lost")
+	}
+	status = 200
+	response = active
+	if _, err := verifier.Verify(context.Background(), token); err != nil {
+		t.Fatal("recovery did not recheck state")
+	}
+	response = map[string]any{"active": "true"}
+	if _, err := verifier.Verify(context.Background(), token); !errors.Is(err, iamjwt.ErrAuthenticationDependency) {
+		t.Fatal("malformed state accepted")
+	}
+	if _, err := verifier.Verify(context.Background(), "av_at_v2_"+strings.Repeat("a", 43)); !errors.Is(err, iamjwt.ErrInvalidToken) {
+		t.Fatal("unknown token representation accepted")
+	}
+	if calls != 5 {
+		t.Fatalf("expected every request to check current state, calls=%d", calls)
+	}
+}
 
 func TestResourceM2mClaims(t *testing.T) {
 	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

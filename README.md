@@ -6,6 +6,22 @@ Go SDK for the [Axis Vertex](https://github.com/axis-iam/vertex) Application Ide
 verification, role→permission resolution with local caching, and drop-in
 middleware for `net/http`, `chi`, `gin`, and `echo`.
 
+## Opaque resource access tokens (candidate)
+
+Before switching issuance, configure `SDKConfig.AcceptedTokenFormats: []string{"JWT", "OPAQUE"}`,
+the trusted `Issuer`, `Audience`, and `Introspection: &iamjwt.IntrospectionOptions{Endpoint: issuer + "/oauth2/introspect",
+ClientID: resourceClientID, ClientSecret: serverSecret}`. JWT is the default. The confidential WEB/M2M introspecting
+Client needs explicit verification permission in the same Application; credentials stay on the resource server.
+Use `AllowMachineTokens: true` only for application resource APIs accepting machine callers. All four adapters
+compose the same verifier and preserve separate user/machine request contexts.
+
+Every Opaque request confirms current IAM state with zero positive/negative cache, no retry or JWT fallback.
+Invalid/inactive tokens return 401, missing scope 403, and unavailable introspection 503
+(`errors.Is(err, iamjwt.ErrAuthenticationDependency)`). Deploy verification before JWT→Opaque→JWT issuance changes;
+retain JWT acceptance until older JWTs expire. Returning issuance to JWT does not revoke existing Opaque tokens.
+ID tokens and IAM management tokens remain JWT. Public/browser Clients never use introspection credentials.
+Clean consumers use exact candidate module archives; no new tag or registry publication is implied.
+
 ## Verification errors and dependency failures
 
 The `jwt` package exposes `ErrInvalidToken`, `ErrUnknownKey`, `ErrJWKSFetch`,
