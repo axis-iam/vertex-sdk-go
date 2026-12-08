@@ -2,8 +2,9 @@ package iam
 
 import (
 	"errors"
-	iamjwt "github.com/axis-iam/vertex-sdk-go/jwt"
 	"time"
+
+	iamjwt "github.com/axis-iam/vertex-sdk-go/jwt"
 )
 
 // ResolveMode controls how the SDK loads role→permission mappings.

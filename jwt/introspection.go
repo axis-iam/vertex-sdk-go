@@ -11,6 +11,7 @@ import (
 	"time"
 )
 
+// IntrospectionOptions configures the trusted endpoint and credentials used to verify opaque access tokens.
 type IntrospectionOptions struct {
 	Endpoint     string
 	ClientID     string
@@ -22,15 +23,25 @@ func validateIntrospection(config *IntrospectionOptions) error {
 		return errors.New("iamjwt: opaque introspection configuration required")
 	}
 	address, err := url.Parse(config.Endpoint)
-	if err != nil || address.Hostname() == "" || address.User != nil || address.RawQuery != "" || address.Fragment != "" ||
-		address.Scheme != "https" && !(address.Scheme == "http" && (address.Hostname() == "localhost" || address.Hostname() == "127.0.0.1" || address.Hostname() == "::1")) ||
-		strings.TrimSpace(config.ClientID) == "" || strings.Contains(config.ClientID, ":") || strings.TrimSpace(config.ClientSecret) == "" {
+	if err != nil {
+		return errors.New("iamjwt: trusted introspection endpoint and credentials required")
+	}
+	if address.Hostname() == "" || address.User != nil || address.RawQuery != "" || address.Fragment != "" {
+		return errors.New("iamjwt: trusted introspection endpoint and credentials required")
+	}
+	if address.Scheme != "https" {
+		localHTTP := address.Scheme == "http" && (address.Hostname() == "localhost" || address.Hostname() == "127.0.0.1" || address.Hostname() == "::1")
+		if !localHTTP {
+			return errors.New("iamjwt: trusted introspection endpoint and credentials required")
+		}
+	}
+	if strings.TrimSpace(config.ClientID) == "" || strings.Contains(config.ClientID, ":") || strings.TrimSpace(config.ClientSecret) == "" {
 		return errors.New("iamjwt: trusted introspection endpoint and credentials required")
 	}
 	return nil
 }
 
-func (v *Verifier) introspect(ctx context.Context, token string) (*Claims, error) {
+func (v *Verifier) introspect(ctx context.Context, token string) (result *Claims, resultErr error) {
 	deadline, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	request, err := http.NewRequestWithContext(deadline, http.MethodPost, v.introspection.Endpoint, strings.NewReader(url.Values{"token": {token}}.Encode()))
@@ -44,7 +55,12 @@ func (v *Verifier) introspect(ctx context.Context, token string) (*Claims, error
 	if err != nil {
 		return nil, verificationError(ErrAuthenticationDependency, nil)
 	}
-	defer response.Body.Close()
+	defer func() {
+		if closeErr := response.Body.Close(); closeErr != nil && resultErr == nil {
+			result = nil
+			resultErr = verificationError(ErrAuthenticationDependency, nil)
+		}
+	}()
 	if response.StatusCode != http.StatusOK {
 		return nil, verificationError(ErrAuthenticationDependency, nil)
 	}
