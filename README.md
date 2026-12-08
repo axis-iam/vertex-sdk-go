@@ -6,7 +6,7 @@ Go SDK for the [Axis Vertex](https://github.com/axis-iam/vertex) Application Ide
 verification, role→permission resolution with local caching, and drop-in
 middleware for `net/http`, `chi`, `gin`, and `echo`.
 
-## Opaque resource access tokens (candidate)
+## Opaque resource access tokens
 
 Before switching issuance, configure `SDKConfig.AcceptedTokenFormats: []string{"JWT", "OPAQUE"}`,
 the trusted `Issuer`, `Audience`, and `Introspection: &iamjwt.IntrospectionOptions{Endpoint: issuer + "/oauth2/introspect",
@@ -435,4 +435,5 @@ with 30 seconds of clock skew. `authz.MachineFromContext` is separate from user 
 Protect resource handlers with `middleware.RequireMachineScope("orders:read")` and user routes with
 `middleware.RequireUser()`. Existing chi/gin/echo adapters expose the corresponding guards. Machine authorization
 uses verified exact scopes without user-role resolution. Missing/invalid tokens return 401, missing scope/user-only
-access returns 403, and unavailable trusted keys return 503. Opaque tokens remain unsupported.
+access returns 403, and unavailable trusted keys return 503. These JWT settings do not enable Opaque verification;
+for Opaque or mixed-format APIs, explicitly configure `AcceptedTokenFormats` and `Introspection` as described above.
