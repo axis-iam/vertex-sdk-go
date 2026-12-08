@@ -30,11 +30,14 @@ type Binding interface {
 	Clear(ctx context.Context, w http.ResponseWriter, r *http.Request) error
 }
 
+// CookieOptions selects an explicit public origin and optional session Cookie name.
 type CookieOptions struct {
 	Origin            string
 	Name              string
 	AllowLoopbackHTTP bool
 }
+
+// CookieBinding stores only an opaque handle with origin-validated security attributes.
 type CookieBinding struct {
 	name   string
 	secure bool
@@ -42,6 +45,7 @@ type CookieBinding struct {
 
 func urlQuery(r *http.Request) (url.Values, error) { return url.ParseQuery(r.URL.RawQuery) }
 
+// NewCookieBinding requires HTTPS except explicitly enabled loopback development.
 func NewCookieBinding(opts CookieOptions) (*CookieBinding, error) {
 	u, ok := validURL(opts.Origin, opts.AllowLoopbackHTTP)
 	if !ok || u.Path != "" {
@@ -58,7 +62,7 @@ func NewCookieBinding(opts CookieOptions) (*CookieBinding, error) {
 		(!secure && (strings.HasPrefix(opts.Name, "__Host-") || strings.HasPrefix(opts.Name, "__Secure-"))) {
 		return nil, invalid()
 	}
-	if (&http.Cookie{Name: opts.Name, Value: "valid"}).Valid() != nil {
+	if (&http.Cookie{Name: opts.Name, Value: "valid"}).Valid() != nil { // #nosec G124 -- Name validation only; this Cookie is never sent.
 		return nil, invalid()
 	}
 	return &CookieBinding{name: opts.Name, secure: secure}, nil
@@ -81,18 +85,22 @@ func (b *CookieBinding) Read(ctx context.Context, r *http.Request) (string, erro
 	}
 	return id, nil
 }
-func (b *CookieBinding) Write(ctx context.Context, w http.ResponseWriter, r *http.Request, id string, expires time.Time) error {
+
+// Write sends a host-only, HttpOnly handle using the validated origin's TLS policy.
+func (b *CookieBinding) Write(ctx context.Context, w http.ResponseWriter, _ *http.Request, id string, expires time.Time) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if !randomValue(id) {
 		return invalid()
 	}
-	http.SetCookie(w, &http.Cookie{Name: b.name, Value: id, Path: "/", HttpOnly: true, Secure: b.secure, SameSite: http.SameSiteLaxMode, Expires: expires})
+	http.SetCookie(w, &http.Cookie{Name: b.name, Value: id, Path: "/", HttpOnly: true, Secure: b.secure, SameSite: http.SameSiteLaxMode, Expires: expires}) // #nosec G124 -- NewCookieBinding permits insecure Cookies only for explicit loopback development.
 	return nil
 }
-func (b *CookieBinding) Clear(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
-	http.SetCookie(w, &http.Cookie{Name: b.name, Value: "", Path: "/", HttpOnly: true, Secure: b.secure, SameSite: http.SameSiteLaxMode, MaxAge: -1, Expires: time.Unix(1, 0)})
+
+// Clear expires the same Cookie unconditionally, including when ctx is cancelled.
+func (b *CookieBinding) Clear(_ context.Context, w http.ResponseWriter, _ *http.Request) error {
+	http.SetCookie(w, &http.Cookie{Name: b.name, Value: "", Path: "/", HttpOnly: true, Secure: b.secure, SameSite: http.SameSiteLaxMode, MaxAge: -1, Expires: time.Unix(1, 0)}) // #nosec G124 -- Deletion preserves the validated origin policy, including explicit loopback development.
 	return nil
 }
 
@@ -313,7 +321,7 @@ func (s *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, err, nil)
 			return
 		}
-		http.Redirect(w, r, target, 302)
+		http.Redirect(w, r, target, http.StatusFound) // #nosec G710 -- Hosted constructs the authorization URL from the validated issuer after localReturn/allowlist checks.
 	case r.Method == "GET" && path == "/callback":
 		q, err := urlQuery(r)
 		if err != nil {
@@ -332,7 +340,7 @@ func (s *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		http.Redirect(w, r, target, 302)
+		http.Redirect(w, r, target, http.StatusFound) // #nosec G710 -- Callback returns the server-stored allowlisted local return path, never the request's redirect target.
 	case r.Method == "POST" && path == "/session/login":
 		var empty struct{}
 		if err := readBody(r, &empty); err != nil {

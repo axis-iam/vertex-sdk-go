@@ -362,6 +362,7 @@ func (s *Service) Callback(ctx context.Context, id string, q url.Values) (string
 	}
 }
 
+// LogoutResult reports the local, Cookie, remote session and SSO logout outcomes.
 type LogoutResult struct {
 	Local  string `json:"local"`
 	Cookie string `json:"cookie"`

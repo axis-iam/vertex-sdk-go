@@ -27,6 +27,7 @@ type Memory struct {
 	closed  bool
 }
 
+// NewMemory validates limits and starts the bounded single-process Provider.
 func NewMemory(opts MemoryOptions) (*Memory, error) {
 	if opts.MaxSessions < 0 || opts.MaxPrelogins < 0 || opts.MaxRecordBytes < 0 || opts.CleanupInterval < 0 {
 		return nil, invalid()
@@ -51,6 +52,7 @@ func NewMemory(opts MemoryOptions) (*Memory, error) {
 	return m, nil
 }
 
+// Capabilities reports atomic operations without distributed sharing.
 func (*Memory) Capabilities() Capabilities { return Capabilities{Atomic: true} }
 
 func (m *Memory) cleanup() {
@@ -69,6 +71,7 @@ func (m *Memory) cleanup() {
 	}
 }
 
+// Close erases local records and waits for the cleanup goroutine to exit.
 func (m *Memory) Close() error {
 	m.mu.Lock()
 	if !m.closed {
@@ -105,7 +108,7 @@ func (m *Memory) purge() {
 }
 
 func (m *Memory) validate(r Record) error {
-	b, err := json.Marshal(r)
+	b, err := json.Marshal(r) // #nosec G117 -- Measures the complete server-only record against its storage limit; tokens must count toward capacity.
 	if err != nil {
 		return invalid()
 	}
@@ -121,11 +124,11 @@ func (m *Memory) validate(r Record) error {
 	if (r.Kind == "prelogin" && r.State != Prelogin) || (r.Kind == "session" && r.State != SignedIn) {
 		return invalid()
 	}
-	cap := time.Hour
+	lifetimeLimit := time.Hour
 	if r.Kind == "prelogin" {
-		cap = 600 * time.Second
+		lifetimeLimit = 600 * time.Second
 	}
-	if r.AbsoluteExpiresAt.Sub(r.CreatedAt) > cap || r.CreatedAt.After(m.opts.Clock()) {
+	if r.AbsoluteExpiresAt.Sub(r.CreatedAt) > lifetimeLimit || r.CreatedAt.After(m.opts.Clock()) {
 		return invalid()
 	}
 	return nil
@@ -148,6 +151,7 @@ func (m *Memory) capacity(kind string) error {
 	return nil
 }
 
+// Create stores an isolated validated record without evicting a live identity.
 func (m *Memory) Create(ctx context.Context, id string, r Record) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -171,6 +175,7 @@ func (m *Memory) Create(ctx context.Context, id string, r Record) error {
 	return nil
 }
 
+// Load returns an isolated snapshot or ErrAbsent for expired or terminal state.
 func (m *Memory) Load(ctx context.Context, id string) (Record, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -199,6 +204,7 @@ func (m *Memory) current(id string, expected uint64) (Record, error) {
 	return r, nil
 }
 
+// CompareAndSwap conditionally advances a record while fencing identity and lifetime.
 func (m *Memory) CompareAndSwap(ctx context.Context, id string, expected uint64, next Record) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -223,7 +229,7 @@ func (m *Memory) CompareAndSwap(ctx context.Context, id string, expected uint64,
 		(next.State == Prelogin && next.Kind != "prelogin") || (next.State == SignedIn && next.Kind != "session") {
 		return ErrConflict
 	}
-	b, err := json.Marshal(next)
+	b, err := json.Marshal(next) // #nosec G117 -- Capacity validation covers server-only tokens before storing an isolated Provider snapshot.
 	if err != nil {
 		return invalid()
 	}
@@ -252,6 +258,7 @@ func equalOptional(a, b *string) bool {
 	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }
 
+// Rotate atomically terminates the expected old generation and creates a new identity.
 func (m *Memory) Rotate(ctx context.Context, oldID string, expected uint64, newID string, next Record) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -287,6 +294,7 @@ func (m *Memory) terminate(id string) {
 		AbsoluteExpiresAt: until, IdleExpiresAt: until}
 }
 
+// Invalidate fences outstanding operations and returns the prior record for revocation.
 func (m *Memory) Invalidate(ctx context.Context, id string) (Record, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -9,12 +9,18 @@ import (
 )
 
 const (
+	// SchemaVersion identifies the persisted server-side record schema.
 	SchemaVersion = 1
-	Prelogin      = "PRELOGIN"
-	SignedIn      = "SIGNED_IN"
-	Owned         = "OWNED"
-	SendIntent    = "SEND_INTENT"
-	Invalidated   = "INVALIDATED"
+	// Prelogin is an unauthenticated local record state.
+	Prelogin = "PRELOGIN"
+	// SignedIn is a locally authenticated record state.
+	SignedIn = "SIGNED_IN"
+	// Owned marks an operation that has acquired a conditional lease.
+	Owned = "OWNED"
+	// SendIntent fences an operation before handing credentials to transport.
+	SendIntent = "SEND_INTENT"
+	// Invalidated marks terminal state that stale operations cannot revive.
+	Invalidated = "INVALIDATED"
 )
 
 // Record is sensitive server-side state, never a browser DTO. Providers must
@@ -52,7 +58,9 @@ type Record struct {
 	LeaseExpiresAt    time.Time
 }
 
-func (Record) String() string   { return "websession.Record(<redacted>)" }
+func (Record) String() string { return "websession.Record(<redacted>)" }
+
+// GoString redacts server-side state in Go-syntax formatting.
 func (Record) GoString() string { return "websession.Record(<redacted>)" }
 
 // Capabilities describe operations whose semantics must be proved by a provider.
@@ -80,7 +88,7 @@ type Provider interface {
 func clone(r Record) Record {
 	// Record contains only JSON values; providers accept validated records and
 	// never retain caller-owned pointers. Failure is impossible for this schema.
-	data, err := json.Marshal(r)
+	data, err := json.Marshal(r) // #nosec G117 -- Server-only snapshot clone must preserve tokens for Provider persistence; never a browser projection.
 	if err != nil {
 		panic("websession: non-JSON record")
 	}
@@ -91,17 +99,20 @@ func clone(r Record) Record {
 	return out
 }
 
+// Permissions holds server-verified roles and permission keys for a session.
 type Permissions struct {
 	Roles       []string `json:"roles"`
 	Permissions []string `json:"permissions"`
 }
 
+// Identifier describes an explicit email, username or regional phone login identifier.
 type Identifier struct {
 	Kind   string  `json:"kind"`
 	Value  string  `json:"value"`
 	Region *string `json:"region,omitempty"`
 }
 
+// Registration is server-only registration control associated with a local reference.
 type Registration struct {
 	ID            string
 	ControlSecret string

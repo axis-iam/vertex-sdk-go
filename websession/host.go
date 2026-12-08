@@ -33,9 +33,11 @@ type HostSession interface {
 	ClearAuthenticationCookie(w http.ResponseWriter, r *http.Request)
 }
 
+// HostBinding adapts an atomic host session to the SDK binding contract.
 type HostBinding struct{ host HostSession }
 type hostSnapshotKey struct{ binding *HostBinding }
 
+// NewHostBinding requires a host that implements atomic authentication replacement.
 func NewHostBinding(host HostSession) (*HostBinding, error) {
 	if host == nil || !host.AtomicAuthentication() {
 		return nil, invalid()
@@ -72,6 +74,8 @@ func (b *HostBinding) Write(ctx context.Context, w http.ResponseWriter, r *http.
 	}
 	return b.replace(ctx, w, r, id, expires)
 }
+
+// Clear removes the authentication generation and clears its Cookie even on storage failure.
 func (b *HostBinding) Clear(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
 	err := b.replace(ctx, w, r, "", time.Time{})
 	if err != nil {

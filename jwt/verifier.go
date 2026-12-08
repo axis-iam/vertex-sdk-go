@@ -148,6 +148,7 @@ var exactMachineScope = regexp.MustCompile(`^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$`)
 var opaqueRepresentation = regexp.MustCompile(`^av_at_v1_[A-Za-z0-9_-]{43}$`)
 var machineApplicationID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
+// IsMachine identifies machine markers; verification still validates the full claim contract.
 func (c *Claims) IsMachine() bool {
 	return c != nil && (c.TokenUse == "machine" || c.GrantType == "client_credentials" || strings.HasPrefix(c.Subject, "client:"))
 }

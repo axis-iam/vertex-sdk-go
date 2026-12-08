@@ -81,7 +81,7 @@ func TestWebSessionHTTP(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "axis-session-dev", Value: id})
 	req.Header.Set("Authorization", "Bearer invalid")
 	rec := httptest.NewRecorder()
-	s.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Fatal("mixed credentials inherited cookie") })).ServeHTTP(rec, req)
+	s.Middleware(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) { t.Fatal("mixed credentials inherited cookie") })).ServeHTTP(rec, req)
 	if rec.Code != 400 {
 		t.Fatal("mixed credentials")
 	}

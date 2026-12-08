@@ -21,7 +21,7 @@ func TestResourceM2mContextAndScope(t *testing.T) {
 	if authz.MachineFromContext(authz.WithUser(machine, &authz.User{Subject: "user-2"})) != nil {
 		t.Fatal("user retained machine")
 	}
-	final := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) { writer.WriteHeader(http.StatusNoContent) })
+	final := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusNoContent) })
 	cases := []struct {
 		guard  func(http.Handler) http.Handler
 		ctx    context.Context

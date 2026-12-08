@@ -8,6 +8,7 @@ import (
 	"time"
 )
 
+// SignupInput is the explicit registration payload; credentials remain on the server.
 type SignupInput struct {
 	Identifier                  Identifier `json:"identifier"`
 	Password                    string     `json:"password"`
@@ -17,6 +18,7 @@ type SignupInput struct {
 	OrganizationInvitationToken string     `json:"organizationInvitationToken,omitempty"`
 }
 
+// RegistrationView exposes registration progress with an opaque local reference.
 type RegistrationView struct {
 	RegistrationID  string     `json:"registrationId"`
 	Status          string     `json:"status"`
@@ -89,6 +91,7 @@ func (s *Service) Register(ctx context.Context, id string, input SignupInput) (R
 	return response.RegistrationView, status, nil
 }
 
+// RegistrationAction advances an existing registration bound to this local session.
 func (s *Service) RegistrationAction(ctx context.Context, id, ref, action, code string) (RegistrationView, error) {
 	r, err := s.load(ctx, id)
 	if err != nil {
@@ -157,6 +160,7 @@ func (s *Service) PublicConfig(ctx context.Context, kind string) (any, error) {
 	return publicCapability(kind, out)
 }
 
+// RequestPasswordReset uses the configured client and optional validated reset URL.
 func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
 	if strings.TrimSpace(email) == "" || len(email) > 320 {
 		return invalid()
@@ -168,6 +172,7 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 	return s.request(ctx, "POST", "/api/v1/auth/password/forgot", body, "", nil, nil, false)
 }
 
+// ResetPassword submits the explicit reset credential and new password to IAM.
 func (s *Service) ResetPassword(ctx context.Context, token, password string) error {
 	if strings.TrimSpace(token) == "" || strings.TrimSpace(password) == "" || len(password) > 128 {
 		return invalid()

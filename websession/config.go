@@ -38,6 +38,7 @@ type Config struct {
 	Clock                             func() time.Time
 }
 
+// Service coordinates server-side authentication using validated configuration.
 type Service struct {
 	cfg  Config
 	http *http.Client
@@ -76,7 +77,7 @@ func validURL(raw string, allowHTTP bool) (*url.URL, bool) {
 func localReturn(s string) bool {
 	u, err := url.Parse(s)
 	return err == nil && strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "//") &&
-		!strings.ContainsAny(s, "\\\r\n") && u.IsAbs() == false && u.Host == "" && u.Fragment == "" &&
+		!strings.ContainsAny(s, "\\\r\n") && !u.IsAbs() && u.Host == "" && u.Fragment == "" &&
 		!strings.Contains(strings.ToLower(s), "%2f") && !strings.Contains(strings.ToLower(s), "%5c")
 }
 
@@ -210,6 +211,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	return s, nil
 }
 
+// BasePath returns the explicitly configured authentication route prefix.
 func (s *Service) BasePath() string { return s.cfg.BasePath }
 
 func minTime(values ...time.Time) time.Time {

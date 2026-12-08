@@ -17,7 +17,7 @@ func TestWebSessionBusinessCSRFGuardCachedIdentity(t *testing.T) {
 	}
 	count := 0
 	run := func(method, csrf string, mutate bool) *httptest.ResponseRecorder {
-		inner := s.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inner := s.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			count++
 			w.WriteHeader(http.StatusNoContent)
 		}))

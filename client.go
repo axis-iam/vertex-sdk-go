@@ -24,6 +24,7 @@ type Client struct {
 	http *http.Client
 }
 
+// ClientCredentialsTokenClient requests scoped machine tokens from a trusted issuer.
 type ClientCredentialsTokenClient struct {
 	endpoint     string
 	clientID     string
@@ -32,23 +33,33 @@ type ClientCredentialsTokenClient struct {
 	http         *http.Client
 }
 
+// MachineAccessToken is a short-lived machine credential with explicit scopes.
 type MachineAccessToken struct {
 	AccessToken string
 	ExpiresAt   time.Time
 	Scopes      []string
 }
 
-func (token MachineAccessToken) String() string   { return "MachineAccessToken[redacted]" }
+func (token MachineAccessToken) String() string { return "MachineAccessToken[redacted]" }
+
+// GoString redacts the credential in Go-syntax formatting.
 func (token MachineAccessToken) GoString() string { return token.String() }
+
+// String redacts the client credentials.
 func (client *ClientCredentialsTokenClient) String() string {
 	return "ClientCredentialsTokenClient[redacted]"
 }
+
+// GoString redacts the client credentials in Go-syntax formatting.
 func (client *ClientCredentialsTokenClient) GoString() string { return client.String() }
 
+// NewClientCredentialsTokenClient validates the issuer, credentials and exact scopes.
 func NewClientCredentialsTokenClient(issuer, clientID, clientSecret string, scopes []string) (*ClientCredentialsTokenClient, error) {
 	parsed, err := url.Parse(issuer)
-	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" ||
-		(parsed.Scheme != "https" && !(parsed.Scheme == "http" && (parsed.Hostname() == "localhost" || parsed.Hostname() == "127.0.0.1" || parsed.Hostname() == "::1"))) {
+	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return nil, errors.New("iam: valid trusted issuer URL is required")
+	}
+	if parsed.Scheme != "https" && (parsed.Scheme != "http" || (parsed.Hostname() != "localhost" && parsed.Hostname() != "127.0.0.1" && parsed.Hostname() != "::1")) {
 		return nil, errors.New("iam: valid trusted issuer URL is required")
 	}
 	if strings.TrimSpace(clientID) == "" || strings.Contains(clientID, ":") || strings.TrimSpace(clientSecret) == "" || len(scopes) == 0 {
@@ -70,7 +81,8 @@ func NewClientCredentialsTokenClient(issuer, clientID, clientSecret string, scop
 
 var exactBusinessScope = regexp.MustCompile(`^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$`)
 
-func (client *ClientCredentialsTokenClient) RequestToken(ctx context.Context) (*MachineAccessToken, error) {
+// RequestToken performs one request and returns no credential if reading or closing fails.
+func (client *ClientCredentialsTokenClient) RequestToken(ctx context.Context) (token *MachineAccessToken, resultErr error) {
 	requestedAt := time.Now()
 	form := url.Values{"grant_type": {"client_credentials"}, "scope": {strings.Join(client.scopes, " ")}}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, client.endpoint, strings.NewReader(form.Encode()))
@@ -83,7 +95,12 @@ func (client *ClientCredentialsTokenClient) RequestToken(ctx context.Context) (*
 	if err != nil {
 		return nil, &MachineTokenError{Status: 503}
 	}
-	defer response.Body.Close()
+	defer func() {
+		if closeErr := response.Body.Close(); closeErr != nil && resultErr == nil {
+			token = nil
+			resultErr = &MachineTokenError{Status: 503}
+		}
+	}()
 	if response.StatusCode != http.StatusOK {
 		status := 401
 		if response.StatusCode >= 500 {
@@ -119,6 +136,7 @@ func (client *ClientCredentialsTokenClient) RequestToken(ctx context.Context) (*
 	return &MachineAccessToken{AccessToken: wire.AccessToken, ExpiresAt: requestedAt.Add(time.Duration(wire.ExpiresIn) * time.Second), Scopes: granted}, nil
 }
 
+// MachineTokenError exposes a safe HTTP failure category without provider details.
 type MachineTokenError struct{ Status int }
 
 func (failure *MachineTokenError) Error() string { return "iam: machine token request failed" }

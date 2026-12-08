@@ -1,10 +1,12 @@
 package middleware
 
 import (
-	"github.com/axis-iam/vertex-sdk-go/authz"
 	"net/http"
+
+	"github.com/axis-iam/vertex-sdk-go/authz"
 )
 
+// RequireMachineScope requires a machine identity with the exact scope.
 func RequireMachineScope(scope string, opts ...Option) func(http.Handler) http.Handler {
 	options := applyOptions(opts)
 	return func(next http.Handler) http.Handler {
@@ -27,6 +29,7 @@ func RequireMachineScope(scope string, opts ...Option) func(http.Handler) http.H
 	}
 }
 
+// RequireUser rejects machine identities and requires an authenticated user.
 func RequireUser(opts ...Option) func(http.Handler) http.Handler {
 	options := applyOptions(opts)
 	return func(next http.Handler) http.Handler {

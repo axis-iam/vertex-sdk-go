@@ -7,6 +7,7 @@ import (
 	"fmt"
 )
 
+// Stable session failure categories support errors.Is without exposing credentials.
 var (
 	ErrInvalidSession    = errors.New("websession: invalid session")
 	ErrUnavailable       = errors.New("websession: dependency unavailable")

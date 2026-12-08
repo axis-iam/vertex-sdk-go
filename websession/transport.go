@@ -88,7 +88,7 @@ func (s *Service) request(ctx context.Context, method, path string, body any, be
 		}
 		reader = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(s.cfg.Issuer, "/")+path, reader)
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(s.cfg.Issuer, "/")+path, reader) // #nosec G704 -- New validates the fixed issuer; internal callers supply fixed or PathEscape-encoded relative paths.
 	if err != nil {
 		return invalid()
 	}
@@ -107,7 +107,7 @@ func (s *Service) request(ctx context.Context, method, path string, body any, be
 			req.Header.Add(k, v)
 		}
 	}
-	resp, err := s.http.Do(req)
+	resp, err := s.http.Do(req) // #nosec G704 -- Destination is the validated configured issuer; New installs ErrUseLastResponse even on custom clients.
 	if err != nil {
 		var operation *net.OpError
 		if errors.As(err, &operation) && operation.Op == "dial" {

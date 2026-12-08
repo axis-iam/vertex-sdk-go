@@ -9,25 +9,34 @@ import (
 	"time"
 )
 
+// AuthenticateInput supplies a method-specific proof for a bound login transaction.
 type AuthenticateInput struct {
 	Method     string     `json:"method"`
 	Identifier Identifier `json:"identifier"`
 	Password   string     `json:"password,omitempty"`
 	Proof      string     `json:"proof,omitempty"`
 }
+
+// ChallengeInput requests a supported challenge for an explicit identifier.
 type ChallengeInput struct {
 	Method     string     `json:"method"`
 	Identifier Identifier `json:"identifier"`
 }
+
+// ProviderInput selects an identity provider and optional registration credential.
 type ProviderInput struct {
 	ProviderID             string `json:"providerId"`
 	RegistrationGrantToken string `json:"registrationGrantToken,omitempty"`
 	RegistrationAccessCode string `json:"registrationAccessCode,omitempty"`
 }
+
+// MFAInput supplies a TOTP or recovery-code proof for the current transaction.
 type MFAInput struct {
 	Method string `json:"method"`
 	Code   string `json:"code"`
 }
+
+// MagicInput binds an email magic-link proof to the local transaction and OAuth state.
 type MagicInput struct {
 	TransactionID string `json:"transactionId"`
 	State         string `json:"state"`
@@ -264,7 +273,7 @@ func (s *Service) action(ctx context.Context, id, action string, input any) (str
 		u, err := url.Parse(response.URL)
 		// Provider navigation may be external HTTPS; credentials/fragments reject.
 		if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" ||
-			(u.Scheme != "https" && !(s.cfg.AllowLoopbackHTTP && sameOrigin(response.URL, s.cfg.Issuer))) ||
+			(u.Scheme != "https" && (!s.cfg.AllowLoopbackHTTP || !sameOrigin(response.URL, s.cfg.Issuer))) ||
 			!s.cfg.Clock().Before(response.ExpiresAt) {
 			_ = s.terminate(id)
 			return "", View{}, failure(503, "IAM_RESPONSE_INVALID", ErrUnavailable)

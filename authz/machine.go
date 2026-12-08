@@ -2,6 +2,7 @@ package authz
 
 import "context"
 
+// MachinePrincipal holds a verified client identity and its exact granted scopes.
 type MachinePrincipal struct {
 	Subject       string
 	ApplicationID string
@@ -9,6 +10,7 @@ type MachinePrincipal struct {
 	Scopes        []string
 }
 
+// HasScope checks an exact granted scope; a nil principal denies access.
 func (principal *MachinePrincipal) HasScope(scope string) bool {
 	if principal == nil {
 		return false
@@ -23,6 +25,7 @@ func (principal *MachinePrincipal) HasScope(scope string) bool {
 
 type machineContextKey struct{}
 
+// WithMachine stores an isolated machine principal and clears the user identity.
 func WithMachine(ctx context.Context, principal *MachinePrincipal) context.Context {
 	ctx = context.WithValue(ctx, userCtxKey, (*User)(nil))
 	if principal == nil {
@@ -33,6 +36,7 @@ func WithMachine(ctx context.Context, principal *MachinePrincipal) context.Conte
 	return context.WithValue(ctx, machineContextKey{}, &cloned)
 }
 
+// MachineFromContext returns an isolated machine principal without network I/O.
 func MachineFromContext(ctx context.Context) *MachinePrincipal {
 	if ctx == nil {
 		return nil
